@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Fabrik-Rechner">
+<title>Satisfactory Fabrik-Rechner</title>
+<style>
+:root{--bg:#f5f3ef;--card:#fff;--tx:#1d1d1f;--mu:#6b6b70;--ac:#e8730c;--bd:#e3e0da;--ok:#2e8b57;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#17181a;--card:#222426;--tx:#f1f1f1;--mu:#9a9aa0;--bd:#33363a}}
+:root[data-theme="dark"]{--bg:#17181a;--card:#222426;--tx:#f1f1f1;--mu:#9a9aa0;--bd:#33363a}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 -apple-system,system-ui,"Helvetica Neue",sans-serif}
+main{max-width:560px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:4px 0 14px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:12px}
+label{display:block;font-size:13px;color:var(--mu);margin-bottom:4px}
+select,input{width:100%;font-size:17px;padding:12px;border-radius:10px;border:1px solid var(--bd);background:var(--bg);color:var(--tx)}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>div{flex:1 1 40%}
+h2{font-size:14px;text-transform:uppercase;letter-spacing:.05em;color:var(--mu);margin:18px 2px 8px}
+.m{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--bd)}
+.m:first-child{border-top:0}
+.nm{font-weight:600}.sub{font-size:13px;color:var(--mu)}
+.big{font-size:24px;font-weight:700;color:var(--ac);text-align:right;line-height:1}
+.clk{font-size:12px;color:var(--ok);text-align:right}
+.raw{font-weight:700;color:var(--ac)}
+.note{font-size:12px;color:var(--mu);margin:8px 2px}
+.sc{overflow-x:auto}.sc svg{display:block}
+.nd{fill:var(--bg);stroke:var(--bd);stroke-width:1.2}.rw{stroke:var(--ac)}
+.t1{font:600 11px -apple-system,sans-serif;fill:var(--tx)}.t2{font:10px -apple-system,sans-serif;fill:var(--mu)}
+.ed{fill:none;stroke:var(--mu);stroke-width:1.2;opacity:.7}
+.el{font:600 10px -apple-system,sans-serif;fill:var(--ac);text-anchor:middle;paint-order:stroke;stroke:var(--card);stroke-width:3px}
+.sp{fill:var(--ac)}.mg{fill:var(--ok)}.ti{font-size:20px}.sl{font:700 9px -apple-system,sans-serif;fill:#fff;text-anchor:middle}
+.lg{display:flex;gap:14px;font-size:12px;color:var(--mu);margin-top:8px;flex-wrap:wrap}
+</style>
+</head>
+<body>
+<main>
+<h1>🏭 Fabrik-Rechner</h1>
+<div class="card">
+  <div class="row">
+    <div style="flex:1 1 100%"><label for="item">Zielprodukt</label><select id="item"></select></div>
+    <div><label for="amt">Menge pro Minute</label><input id="amt" type="number" inputmode="decimal" min="0"></div>
+    <div><label for="rate">Anzahl Produktionslinien</label><input id="rate" type="number" inputmode="numeric" value="1" min="1"></div>
+  </div>
+</div>
+<div id="out"></div>
+<p class="note">Wähle nur ein Produkt: Die App zeigt die kleinste Produktionslinie, in der alle Anlagen zu 100 % ausgelastet sind, ohne Verschnitt und ohne Übertakten. Brauchst du mehr, erhöhe die Anzahl der Produktionslinien. Nebenprodukte (z. B. Schweröl-Rückstand, Dunkle-Materie-Rückstand) sind nicht eingerechnet. Rezepte: Standardrezepte.</p>
+</main>
+<script>
+// m = Anlage, o = Ausstoß/min bei 100 %, i = Eingänge/min bei 100 %
+var RAW={"Eisenerz":1,"Kupfererz":1,"Kalkstein":1,"Kohle":1,"Cateriumerz":1,"Rohquarz":1,"Rohöl":1,"Bauxit":1,"Schwefel":1,"SAM":1,"Wasser":1,"Stickstoffgas":1};
+var R={
+"Eisenbarren":{m:"Schmelzofen",o:30,i:{"Eisenerz":30}},
+"Kupferbarren":{m:"Schmelzofen",o:30,i:{"Kupfererz":30}},
+"Cateriumbarren":{m:"Schmelzofen",o:15,i:{"Cateriumerz":45}},
+"Stahlbarren":{m:"Gießerei",o:45,i:{"Eisenerz":45,"Kohle":45}},
+"Beton":{m:"Konstruktor",o:15,i:{"Kalkstein":45}},
+"Eisenplatte":{m:"Konstruktor",o:20,i:{"Eisenbarren":30}},
+"Eisenstab":{m:"Konstruktor",o:15,i:{"Eisenbarren":15}},
+"Schraube":{m:"Konstruktor",o:40,i:{"Eisenstab":10}},
+"Draht":{m:"Konstruktor",o:30,i:{"Kupferbarren":15}},
+"Kabel":{m:"Konstruktor",o:30,i:{"Draht":60}},
+"Kupferblech":{m:"Konstruktor",o:10,i:{"Kupferbarren":20}},
+"Stahlträger":{m:"Konstruktor",o:15,i:{"Stahlbarren":60}},
+"Stahlrohr":{m:"Konstruktor",o:20,i:{"Stahlbarren":30}},
+"Schnelldraht":{m:"Konstruktor",o:60,i:{"Cateriumbarren":12}},
+"Plastik":{m:"Raffinerie",o:20,i:{"Rohöl":30}},
+"Gummi":{m:"Raffinerie",o:20,i:{"Rohöl":30}},
+"Verstärkte Eisenplatte":{m:"Monteur",o:5,i:{"Eisenplatte":30,"Schraube":60}},
+"Modularer Rahmen":{m:"Monteur",o:2,i:{"Verstärkte Eisenplatte":3,"Eisenstab":12}},
+"Rotor":{m:"Monteur",o:4,i:{"Eisenstab":20,"Schraube":100}},
+"Stator":{m:"Monteur",o:5,i:{"Stahlrohr":15,"Draht":40}},
+"Motor":{m:"Monteur",o:5,i:{"Rotor":10,"Stator":10}},
+"Intelligente Verkleidung":{m:"Monteur",o:2,i:{"Verstärkte Eisenplatte":2,"Rotor":2}},
+"Vielseitiges Gerüst":{m:"Monteur",o:5,i:{"Modularer Rahmen":2.5,"Stahlträger":30}},
+"Automatische Verkabelung":{m:"Monteur",o:2.5,i:{"Stator":2.5,"Kabel":50}},
+"Verstärkter Stahlträger":{m:"Monteur",o:6,i:{"Stahlträger":24,"Beton":96}},
+"Platine":{m:"Monteur",o:7.5,i:{"Kupferblech":15,"Plastik":30}},
+"KI-Begrenzer":{m:"Monteur",o:5,i:{"Kupferblech":25,"Schnelldraht":100}},
+"Schwerer modularer Rahmen":{m:"Fertiger",o:2,i:{"Modularer Rahmen":10,"Stahlrohr":30,"Verstärkter Stahlträger":10,"Schraube":200}},
+"Computer":{m:"Fertiger",o:2.5,i:{"Platine":10,"Kabel":10,"Plastik":18,"Schraube":52}},
+"Tonerdelösung":{m:"Raffinerie",o:120,i:{"Bauxit":120,"Wasser":180}},
+"Aluminiumschrott":{m:"Raffinerie",o:360,i:{"Tonerdelösung":240,"Kohle":120}},
+"Silica":{m:"Konstruktor",o:37.5,i:{"Rohquarz":22.5}},
+"Aluminiumbarren":{m:"Gießerei",o:60,i:{"Aluminiumschrott":90,"Silica":75}},
+"Quarzkristall":{m:"Konstruktor",o:22.5,i:{"Rohquarz":37.5}},
+"Alclad-Aluminiumblech":{m:"Monteur",o:30,i:{"Aluminiumbarren":30,"Kupferbarren":10}},
+"Aluminiumgehäuse":{m:"Konstruktor",o:60,i:{"Aluminiumbarren":90}},
+"Kühlkörper":{m:"Monteur",o:7.5,i:{"Alclad-Aluminiumblech":37.5,"Kupferblech":22.5}},
+"Kühlsystem":{m:"Mischer",o:6,i:{"Kühlkörper":12,"Gummi":12,"Wasser":30,"Stickstoffgas":150}},
+"Kristalloszillator":{m:"Fertiger",o:1,i:{"Quarzkristall":18,"Kabel":14,"Verstärkte Eisenplatte":2.5}},
+"Funksteuereinheit":{m:"Fertiger",o:2.5,i:{"Aluminiumgehäuse":40,"Kristalloszillator":1.25,"Computer":1.25}},
+"Schnelle Verbindung":{m:"Fertiger",o:3.75,i:{"Schnelldraht":210,"Kabel":37.5,"Platine":3.75}},
+"Supercomputer":{m:"Fertiger",o:3,i:{"Computer":6,"KI-Begrenzer":6,"Schnelle Verbindung":9,"Plastik":84}},
+"Turbomotor":{m:"Fertiger",o:1.875,i:{"Kühlsystem":7.5,"Funksteuereinheit":3.75,"Motor":7.5,"Gummi":45}},
+"Verschmolzener modularer Rahmen":{m:"Mischer",o:1.5,i:{"Schwerer modularer Rahmen":1.5,"Aluminiumgehäuse":75,"Stickstoffgas":37.5}},
+"Druckwandlungswürfel":{m:"Monteur",o:1,i:{"Verschmolzener modularer Rahmen":1,"Funksteuereinheit":2}},
+"Kupferpulver":{m:"Konstruktor",o:50,i:{"Kupferbarren":300}},
+"Nukleare Pasta":{m:"Teilchenbeschleuniger",o:0.5,i:{"Kupferpulver":100,"Druckwandlungswürfel":0.5}},
+"Schwefelsäure":{m:"Raffinerie",o:50,i:{"Schwefel":50,"Wasser":50}},
+"Batterie":{m:"Mischer",o:20,i:{"Schwefelsäure":50,"Tonerdelösung":40,"Aluminiumgehäuse":20}},
+"Elektromagnetischer Steuerstab":{m:"Monteur",o:4,i:{"Stator":6,"KI-Begrenzer":4}},
+"Magnetfeldgenerator":{m:"Fertiger",o:1,i:{"Vielseitiges Gerüst":2.5,"Elektromagnetischer Steuerstab":1,"Batterie":5}},
+"Modularer Motor":{m:"Fertiger",o:1,i:{"Motor":2,"Gummi":15,"Intelligente Verkleidung":2}},
+"Thermische Antriebsrakete":{m:"Fertiger",o:1,i:{"Modularer Motor":2.5,"Turbomotor":1,"Kühlsystem":3,"Verschmolzener modularer Rahmen":1}},
+"Adaptive Steuereinheit":{m:"Fertiger",o:0.5,i:{"Automatische Verkabelung":2.5,"Platine":2.5,"Schwerer modularer Rahmen":0.5,"Computer":10}},
+"Assembly-Director-System":{m:"Monteur",o:0.75,i:{"Adaptive Steuereinheit":1.5,"Supercomputer":0.75}},
+"Reanimiertes SAM":{m:"Schmelzofen",o:20,i:{"SAM":80}},
+"Ficsite-Barren":{m:"Konverter",o:30,i:{"Reanimiertes SAM":60,"Aluminiumbarren":120}},
+"Ficsite-Trigon":{m:"Konstruktor",o:30,i:{"Ficsite-Barren":10}},
+"Biochemischer Bildhauer":{m:"Mischer",o:2,i:{"Assembly-Director-System":0.5,"Ficsite-Trigon":40,"Wasser":10}},
+"Diamanten":{m:"Teilchenbeschleuniger",o:30,i:{"Kohle":600}},
+"Zeitkristall":{m:"Konverter",o:6,i:{"Diamanten":12}},
+"Dunkle-Materie-Rückstand":{m:"Konverter",o:100,i:{"Reanimiertes SAM":50}},
+"Dunkle-Materie-Kristall":{m:"Teilchenbeschleuniger",o:30,i:{"Diamanten":30,"Dunkle-Materie-Rückstand":150}},
+"Angeregte Photonenmaterie":{m:"Konverter",o:200,i:{}},
+"Überlagerungsoszillator":{m:"Quantenkodierer",o:5,i:{"Dunkle-Materie-Kristall":30,"Kristalloszillator":5,"Alclad-Aluminiumblech":45,"Angeregte Photonenmaterie":125}},
+"Neuro-Quantenprozessor":{m:"Quantenkodierer",o:3,i:{"Zeitkristall":15,"Supercomputer":3,"Ficsite-Trigon":45,"Angeregte Photonenmaterie":75}},
+"KI-Erweiterungsserver":{m:"Quantenkodierer",o:4,i:{"Magnetfeldgenerator":4,"Neuro-Quantenprozessor":4,"Überlagerungsoszillator":4,"Angeregte Photonenmaterie":100}},
+"Singularitätszelle":{m:"Fertiger",o:10,i:{"Nukleare Pasta":1,"Dunkle-Materie-Kristall":20,"Eisenplatte":100,"Beton":200}},
+"Ballistischer Warpantrieb":{m:"Fertiger",o:1,i:{"Thermische Antriebsrakete":1,"Singularitätszelle":5,"Überlagerungsoszillator":2,"Dunkle-Materie-Kristall":40}}
+};
+var ICO={"Eisenerz":"🪨","Kupfererz":"🟠","Kalkstein":"⚪","Kohle":"⚫","Cateriumerz":"🟡","Rohquarz":"💎","Rohöl":"🛢️","Eisenbarren":"🟫","Kupferbarren":"🟧","Cateriumbarren":"🟨","Stahlbarren":"⬛","Beton":"🧱","Eisenplatte":"🔲","Eisenstab":"📏","Schraube":"🔩","Draht":"🧵","Kabel":"🔌","Kupferblech":"📄","Stahlträger":"🏗️","Stahlrohr":"🚰","Schnelldraht":"⚡","Plastik":"🧴","Gummi":"⭕","Verstärkte Eisenplatte":"🛡️","Modularer Rahmen":"🧰","Rotor":"⚙️","Stator":"🧲","Motor":"🔧","Intelligente Verkleidung":"🪟","Vielseitiges Gerüst":"🪜","Automatische Verkabelung":"🕸️","Verstärkter Stahlträger":"🏛️","Platine":"🟩","KI-Begrenzer":"🧠","Schwerer modularer Rahmen":"🏭","Computer":"💻","Bauxit":"🟤","Schwefel":"🌋","SAM":"🔮","Wasser":"💧","Stickstoffgas":"💨","Tonerdelösung":"🧪","Aluminiumschrott":"♻️","Silica":"🏖️","Aluminiumbarren":"🪙","Quarzkristall":"🔷","Alclad-Aluminiumblech":"◽","Aluminiumgehäuse":"🥫","Kühlkörper":"❄️","Kühlsystem":"🧊","Kristalloszillator":"📡","Funksteuereinheit":"📻","Schnelle Verbindung":"🔗","Supercomputer":"🖥️","Turbomotor":"🏎️","Verschmolzener modularer Rahmen":"🧩","Druckwandlungswürfel":"🎲","Kupferpulver":"🧂","Nukleare Pasta":"☢️","Schwefelsäure":"☣️","Batterie":"🔋","Elektromagnetischer Steuerstab":"🪄","Magnetfeldgenerator":"🌐","Modularer Motor":"🛠️","Thermische Antriebsrakete":"🚀","Adaptive Steuereinheit":"🎛️","Assembly-Director-System":"🛸","Reanimiertes SAM":"🟣","Ficsite-Barren":"🟪","Ficsite-Trigon":"🔺","Biochemischer Bildhauer":"🧬","Diamanten":"💠","Zeitkristall":"⏳","Dunkle-Materie-Rückstand":"🌫️","Dunkle-Materie-Kristall":"🌑","Angeregte Photonenmaterie":"✨","Überlagerungsoszillator":"🎚️","Neuro-Quantenprozessor":"🔬","KI-Erweiterungsserver":"🗄️","Singularitätszelle":"🕳️","Ballistischer Warpantrieb":"🌀"};
+var MIC={"Schmelzofen":"🔥","Gießerei":"♨️","Konstruktor":"🔨","Monteur":"🦾","Fertiger":"🤖","Raffinerie":"⚗️","Mischer":"🥤","Konverter":"🔄","Teilchenbeschleuniger":"⚛️","Quantenkodierer":"🌌"};
+function ic(k){return ICO[k]||'📦'}
+var Y={};var DEF={"Rohöl":120,"Wasser":120},OPT={"Wasser":[[120,'Wasserextraktor · 120/min']],"Stickstoffgas":[[30,'Brunnen · 30/min'],[60,'Brunnen · 60/min'],[120,'Brunnen · 120/min'],[240,'Brunnen · 240/min']]};
+function xn(k){return k=='Rohöl'?'Ölpumpe':k=='Wasser'?'Wasserextraktor':k=='Stickstoffgas'?'Extraktor':'Miner'}
+Object.keys(RAW).forEach(function(k){Y[k]=DEF[k]||60});
+try{var sv=JSON.parse(localStorage.getItem('sfY')||'{}');for(var q in sv)if(q in Y&&sv[q]>0)Y[q]=sv[q]}catch(x){}
+function mn(k,r){return Math.max(1,Math.ceil(r/Y[k]-1e-6))}
+function ysel(k){var o=OPT[k]?OPT[k]:k=='Rohöl'?[[60,'Ölpumpe · unrein · 60/min'],[120,'Ölpumpe · normal · 120/min'],[240,'Ölpumpe · rein · 240/min']]:[[30,'Mk.1 unrein · 30/min'],[60,'Mk.1 normal / Mk.2 unrein · 60/min'],[120,'Mk.1 rein / Mk.2 normal / Mk.3 unrein · 120/min'],[240,'Mk.2 rein / Mk.3 normal · 240/min'],[480,'Mk.3 rein · 480/min']];return '<select data-r="'+k+'" style="margin-top:6px;font-size:14px;padding:8px">'+o.map(function(a){return '<option value="'+a[0]+'"'+(Y[k]==a[0]?' selected':'')+'>'+a[1]+'</option>'}).join('')+'</select>'}
+var keys=Object.keys(R),sel=document.getElementById("item"),rate=document.getElementById("rate"),amt=document.getElementById("amt"),out=document.getElementById("out");
+keys.slice().sort(function(a,b){return a.localeCompare(b,"de")}).forEach(function(k){var o=document.createElement("option");o.value=k;o.textContent=ic(k)+' '+k;sel.appendChild(o)});
+sel.value="Computer";
+function fmt(n){return (Math.round(n*100)/100).toLocaleString("de-DE")}
+function calc(id,r,acc){acc[id]=(acc[id]||0)+r;var x=R[id];if(!x)return;for(var k in x.i)calc(k,r*x.i[k]/x.o,acc)}
+var BELTS=[[60,'Mk.1'],[120,'Mk.2'],[270,'Mk.3'],[480,'Mk.4'],[780,'Mk.5']];
+function belt(f){for(var i=0;i<BELTS.length;i++)if(f<=BELTS[i][0]+1e-6)return BELTS[i][1];return 'Mk.5 ×'+Math.ceil(f/780)}
+function shrt(s){return s.length>18?s.slice(0,17)+'…':s}
+function schem(acc){
+  var ids=Object.keys(acc),L={},mx=0,cols={},pos={},W=150,H=44,GX=14,GY=60,rows=0,ed='',lb='',nd='',li='',outs={};
+  (function lv(id,d){if(L[id]===undefined||d>L[id])L[id]=d;var x=R[id];if(x)for(var k in x.i)lv(k,d+1)})(sel.value,0);
+  ids.forEach(function(k){if(L[k]>mx)mx=L[k]});
+  ids.forEach(function(k){var c=mx-L[k];(cols[c]=cols[c]||[]).push(k)});
+  Object.keys(cols).forEach(function(c){rows=Math.max(rows,cols[c].length)});Object.keys(cols).forEach(function(c){var off=(rows-cols[c].length)*(W+GX)/2;cols[c].forEach(function(k,j){pos[k]={x:off+j*(W+GX)+4,y:c*(H+GY)+4}})});
+  function cnt(k){return R[k]?Math.ceil(acc[k]/R[k].o-1e-6):0}
+  ids.forEach(function(c){var x=R[c];if(!x)return;for(var k in x.i)(outs[k]=outs[k]||[]).push({to:c,f:acc[c]*x.i[k]/x.o})});
+  Object.keys(outs).forEach(function(k){outs[k].forEach(function(e,j){
+    var a=pos[k],b=pos[e.to],n1=outs[k].length,ins=Object.keys(R[e.to].i),n2=ins.length;
+    var x1=a.x+W*(j+1)/(n1+1),y1=a.y+H,x2=b.x+W*(ins.indexOf(k)+1)/(n2+1),y2=b.y;
+    ed+='<path class="ed" d="M'+x1+' '+y1+'C'+x1+' '+(y1+28)+' '+x2+' '+(y2-28)+' '+x2+' '+y2+'"/>';
+    lb+='<text class="el" x="'+((x1+x2)/2)+'" y="'+((y1+y2)/2+3)+'">'+fmt(e.f)+'</text>';
+    if(n1>1||cnt(e.to)>1)ed+='<path class="sp" d="M'+x1+' '+(y1+1)+'l8 8l-8 8l-8 -8z"/><text class="sl" x="'+x1+'" y="'+(y1+12.5)+'">S</text>';
+    if(cnt(k)>1)ed+='<rect class="mg" x="'+(x2-7)+'" y="'+(y2-17)+'" width="14" height="14" rx="3"/><text class="sl" x="'+x2+'" y="'+(y2-7)+'">M</text>';
+  })});
+  ids.forEach(function(k){var p=pos[k],sb=R[k]?cnt(k)+'× '+R[k].m:mn(k,acc[k])+'× '+xn(k);nd+='<rect class="nd'+(R[k]?'':' rw')+'" x="'+p.x+'" y="'+p.y+'" width="'+W+'" height="'+H+'" rx="8"/><text class="ti" x="'+(p.x+7)+'" y="'+(p.y+29)+'">'+ic(k)+'</text><text class="t1" x="'+(p.x+36)+'" y="'+(p.y+18)+'">'+shrt(k)+'</text><text class="t2" x="'+(p.x+36)+'" y="'+(p.y+34)+'">'+sb+'</text>'});
+  Object.keys(outs).sort(function(a,b){return L[b]-L[a]}).forEach(function(k){
+    var o=outs[k],p=cnt(k);
+    li+='<div class="m" style="display:block"><div class="nm">'+ic(k)+' '+k+'</div><div class="sub">'+(R[k]?MIC[R[k].m]+' '+p+'× '+R[k].m+': ':'⛏️ '+mn(k,acc[k])+'× '+xn(k)+': ')+fmt(acc[k])+'/min'+(R[k]&&p>1?' · Ausgänge per Merger zusammenführen':'')+(o.length>1?' · Splitter auf '+o.length+' Ziele':'')+'</div>';
+    o.forEach(function(e){var q=cnt(e.to);li+='<div class="sub">→ '+e.to+' ('+q+'× '+R[e.to].m+'): '+fmt(e.f)+'/min, Band '+belt(e.f)+(q>1?', Splitter 1→'+q+' ('+fmt(e.f/q)+'/min je Anlage)':'')+'</div>'});
+    li+='</div>'});
+  var w=rows*(W+GX)-GX+8,h=(mx+1)*(H+GY)-GY+8;
+  return '<h2>Schaltplan</h2><div class="card"><div class="sc"><svg width="'+w+'" height="'+h+'" viewBox="0 0 '+w+' '+h+'">'+ed+nd+lb+'</svg></div><div class="lg"><span><b style="color:var(--ac)">◆</b> Splitter (S)</span><span><b style="color:var(--ok)">■</b> Merger (M)</span><span>Zahl = Items/min auf dem Band</span></div><div class="sub" style="margin-top:6px">Von oben (Rohstoffe) nach unten (Zielprodukt) lesen, bei Bedarf seitlich wischen.</div></div><h2>Verdrahtung</h2><div class="card">'+li+'</div>';
+}
+function render(){
+  var b=Math.max(1,Math.floor(parseFloat(rate.value)||1)),acc={},k=1,x0=R[sel.value];
+  var base={};calc(sel.value,x0.o,base);for(;k<=600;k++){if(Object.keys(base).every(function(n){var y=R[n];if(!y)return true;var c=base[n]*k/y.o;return Math.abs(c-Math.round(c))<1e-6}))break}
+  var ok=k<=600;if(!ok)k=1;
+  var unit=k*x0.o,tr;
+  if(mode=='rate'){tr=parseFloat(String(amt.value).replace(',','.'));if(!(tr>0))tr=unit;var ln=tr/unit;ok=ok&&Math.abs(ln-Math.round(ln))<1e-6;rate.value=Math.max(1,Math.ceil(ln-1e-6))}else{tr=b*unit;amt.value=Math.round(tr*100)/100}
+  calc(sel.value,tr,acc);
+  var made=Object.keys(acc).filter(function(k){return R[k]}).sort(function(a,b){return keys.indexOf(b)-keys.indexOf(a)});
+  var raws=Object.keys(acc).filter(function(k){return RAW[k]});
+  var tot={},h='<div class="card"><div class="nm">'+ic(sel.value)+' '+sel.value+'</div><div class="big" style="text-align:left;margin-top:6px">'+fmt(acc[sel.value])+'/min</div><div class="sub">'+(ok?'Alle Anlagen laufen zu 100 % ausgelastet.':'Anlagen aufgerundet, Takt zeigt die nötige Drosselung.')+'</div></div>'+schem(acc)+'<h2>Anlagen</h2><div class="card">';
+  made.forEach(function(k){
+    var x=R[k],exact=acc[k]/x.o,n=Math.ceil(exact-1e-6),clock=exact/n*100;
+    tot[x.m]=(tot[x.m]||0)+n;
+    h+='<div class="m"><div><div class="nm">'+ic(k)+' '+k+'</div><div class="sub">'+fmt(acc[k])+'/min · '+MIC[x.m]+' '+x.m+'</div></div><div><div class="big">'+n+'×</div><div class="clk">Takt '+fmt(clock)+' %</div></div></div>';
+  });
+  h+='</div><h2>Rohstoffe</h2><div class="card">';
+  raws.forEach(function(k){var n=mn(k,acc[k]),cl=acc[k]/(n*Y[k])*100;h+='<div class="m" style="display:block"><div style="display:flex;justify-content:space-between"><span class="nm">'+ic(k)+' '+k+'</span><span class="raw">'+fmt(acc[k])+'/min</span></div><div class="sub">⛏️ '+n+'× '+xn(k)+', alle auf '+fmt(cl)+' % takten</div>'+ysel(k)+'</div>'});
+  h+='</div><h2>Summe Anlagen</h2><div class="card">';
+  Object.keys(tot).forEach(function(k){h+='<div class="m"><span class="nm">'+k+'</span><span class="raw">'+tot[k]+'×</span></div>'});
+  out.innerHTML=h+'</div>';
+}
+out.onchange=function(e){var t=e.target;if(t.dataset&&t.dataset.r){Y[t.dataset.r]=parseFloat(t.value);try{localStorage.setItem('sfY',JSON.stringify(Y))}catch(x){}render()}};
+var mode='lines';
+sel.onchange=function(){mode='lines';rate.value=1;render()};rate.oninput=function(){mode='lines';render()};amt.oninput=function(){mode='rate';render()};render();
+</script>
+</body>
+</html>
